@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Metabolic Square — Bayesian Belief Architecture</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=IBM+Plex+Mono:wght@300;400&display=swap');
+
+  :root {
+    --bg: #0a0a0b;
+    --surface: #111114;
+    --border: #222228;
+    --prior-color: #c8a96e;
+    --likelihood-color: #7eb8c9;
+    --posterior-color: #e87c5a;
+    --denominator-color: #333340;
+    --text-primary: #e8e4dc;
+    --text-secondary: #888880;
+    --text-muted: #444448;
+    --accent: #c8a96e;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: 'Cormorant Garamond', serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 24px 60px;
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 48px;
+    max-width: 700px;
+  }
+
+  .header h1 {
+    font-size: clamp(28px, 4vw, 46px);
+    font-weight: 300;
+    letter-spacing: 0.08em;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+  }
+
+  .header h1 em {
+    font-style: italic;
+    color: var(--prior-color);
+  }
+
+  .header p {
+    font-size: 16px;
+    color: var(--text-secondary);
+    font-weight: 300;
+    letter-spacing: 0.04em;
+    line-height: 1.7;
+    margin-top: 12px;
+  }
+
+  .mono {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 32px;
+    width: 100%;
+    max-width: 1100px;
+    align-items: start;
+  }
+
+  /* CONTROLS */
+  .controls {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .control-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+
+  .control-name {
+    font-size: 15px;
+    font-weight: 400;
+    letter-spacing: 0.03em;
+  }
+
+  .control-value {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    color: var(--accent);
+  }
+
+  .control-desc {
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-style: italic;
+    line-height: 1.5;
+    margin-top: 2px;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 2px;
+    background: var(--border);
+    outline: none;
+    margin-top: 6px;
+    cursor: pointer;
+  }
+
+  input[type="range"].prior-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--prior-color);
+    cursor: pointer;
+  }
+  input[type="range"].likelihood-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--likelihood-color);
+    cursor: pointer;
+  }
+  input[type="range"].false-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--denominator-color);
+    border: 1px solid #555;
+    cursor: pointer;
+  }
+
+  .divider {
+    height: 1px;
+    background: var(--border);
+  }
+
+  .posterior-display {
+    background: #1a1410;
+    border: 1px solid #3a2a1a;
+    padding: 20px 24px;
+  }
+
+  .posterior-label {
+    font-size: 12px;
+    font-family: 'IBM Plex Mono', monospace;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .posterior-value {
+    font-size: 42px;
+    font-weight: 300;
+    color: var(--posterior-color);
+    letter-spacing: 0.02em;
+  }
+
+  .posterior-interpretation {
+    margin-top: 10px;
+    font-size: 13px;
+    font-style: italic;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+
+  /* VIZ */
+  .viz-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .square-container {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 40px 40px 56px 56px;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    max-width: 480px;
+  }
+
+  .axis-label-y {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%) rotate(-90deg);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .axis-label-x {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+
+  /* Legend */
+  .legend {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .legend-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 1px;
+    flex-shrink: 0;
+    margin-top: 3px;
+  }
+
+  .legend-text strong {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    margin-bottom: 2px;
+  }
+
+  .legend-text span {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-style: italic;
+    line-height: 1.4;
+  }
+
+  /* Metabolic annotation */
+  .annotation {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--prior-color);
+    padding: 20px 24px;
+  }
+
+  .annotation-title {
+    font-size: 11px;
+    font-family: 'IBM Plex Mono', monospace;
+    letter-spacing: 0.14em;
+    color: var(--prior-color);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .annotation-text {
+    font-size: 14px;
+    font-style: italic;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  @media (max-width: 800px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <p class="mono">Metabolic Philosophy — Bayesian Architecture</p>
+  <h1>The Space of All Possibilities: <em>The Metabolic Square</em></h1>
+  <p>Drag the sliders to watch how the brain's resource allocation distorts the posterior — the decision you think you're freely making.</p>
+</div>
+
+<div class="layout">
+
+  <!-- CONTROLS -->
+  <div class="controls">
+
+    <div class="control-group">
+      <div class="control-label">
+        <span class="control-name" style="color: var(--prior-color)">Prior P(H)</span>
+        <span class="control-value" id="prior-val">0.20</span>
+      </div>
+      <div class="control-desc">Width of the square. How much cognitive real estate this belief already occupies — its metabolic amortization.</div>
+      <input type="range" class="prior-slider" id="prior" min="0.01" max="0.99" step="0.01" value="0.20">
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span class="control-name" style="color: var(--likelihood-color)">Likelihood P(E|H)</span>
+        <span class="control-value" id="likelihood-val">0.70</span>
+      </div>
+      <div class="control-desc">Height of the hypothesis region. How clearly you perceive confirming evidence when filtered through your belief.</div>
+      <input type="range" class="likelihood-slider" id="likelihood" min="0.01" max="0.99" step="0.01" value="0.70">
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span class="control-name" style="color: #888">P(E|¬H) — false signal</span>
+        <span class="control-value" id="false-val">0.30</span>
+      </div>
+      <div class="control-desc">How much of the evidence the brain lets through even when the hypothesis is false — the metabolic governor's leakage.</div>
+      <input type="range" class="false-slider" id="falselike" min="0.01" max="0.99" step="0.01" value="0.30">
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="posterior-display">
+      <div class="posterior-label">Posterior P(H|E) — your "decision"</div>
+      <div class="posterior-value" id="posterior-val">—</div>
+      <div class="posterior-interpretation" id="interp-text"></div>
+    </div>
+
+    <div class="annotation">
+      <div class="annotation-title">Metabolic Reading</div>
+      <div class="annotation-text" id="metabolic-text">Adjust the sliders to see how the brain's resource allocation shapes the posterior.</div>
+    </div>
+
+  </div>
+
+  <!-- VIZ -->
+  <div class="viz-panel">
+    <div class="square-container">
+      <div class="axis-label-y">Likelihood Height</div>
+      <div class="axis-label-x">Prior Width → P(H)</div>
+      <canvas id="bayesCanvas" width="480" height="480"></canvas>
+    </div>
+
+    <div class="legend">
+      <div class="legend-item">
+        <div class="legend-swatch" style="background: var(--prior-color); opacity: 0.85"></div>
+        <div class="legend-text">
+          <strong style="color: var(--prior-color)">Posterior Area</strong>
+          <span>P(H) × P(E|H) — the hypothesis confirmed by evidence</span>
+        </div>
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background: #4a6a7a"></div>
+        <div class="legend-text">
+          <strong style="color: #7eb8c9">False Positive Area</strong>
+          <span>P(¬H) × P(E|¬H) — evidence fitting no hypothesis</span>
+        </div>
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background: #2a2a35"></div>
+        <div class="legend-text">
+          <strong>Unlit Prior</strong>
+          <span>Belief mass not activated by this evidence</span>
+        </div>
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background: #111114; border: 1px solid #333"></div>
+        <div class="legend-text">
+          <strong>Null Space</strong>
+          <span>The denominator's remainder — the full computation the brain skips</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const canvas = document.getElementById('bayesCanvas');
+const ctx = canvas.getContext('2d');
+
+const W = 480, H = 480;
+
+function getPosterior(prior, likelihood, falselike) {
+  const ph = prior;
+  const pnh = 1 - prior;
+  const peh = likelihood;
+  const penh = falselike;
+  const pe = ph * peh + pnh * penh;
+  return (ph * peh) / pe;
+}
+
+function getMetabolicText(prior, likelihood, falselike, posterior) {
+  const priorDominant = prior > 0.65;
+  const filterHigh = likelihood > 0.7 && falselike < 0.3;
+  const denominatorCollapsed = Math.abs(likelihood - falselike) < 0.15;
+
+  if (priorDominant && prior > 0.8) {
+    return "The prior has metastasized. It occupies so much cognitive real estate that no evidence can meaningfully move the posterior. This is the \"higher self\" silenced by metabolic inertia — the belief is no longer held, it holds you.";
+  }
+  if (filterHigh) {
+    return "High fidelity evidence, low false signal: the denominator is being computed honestly. This is the rare metabolic state of genuine discernment — what mystics call presence, what you call sovereignty.";
+  }
+  if (denominatorCollapsed) {
+    return "The brain is collapsing the denominator — the gap between confirming and disconfirming evidence is too small to compute. The posterior looks stable but is actually arbitrary. Classic rationalization architecture.";
+  }
+  if (prior < 0.2 && likelihood > 0.6) {
+    return "Weak prior, strong evidence: the brain is genuinely open. The posterior is being earned, not inherited. This is costly metabolically — the brain resists this state. It requires active sovereignty.";
+  }
+  if (posterior > 0.85) {
+    return "Near-certain posterior. Question whether the denominator was actually computed or merely skipped. Certainty this high almost always indicates a protected prior masquerading as earned conclusion.";
+  }
+  return "The posterior is the weighted intersection of these forces. Notice how adjusting the prior — the metabolically cheap, long-held belief — has more leverage than new evidence. That asymmetry is the architecture of self-obscuring.";
+}
+
+function draw(prior, likelihood, falselike) {
+  ctx.clearRect(0, 0, W, H);
+
+  const ph = prior;
+  const pnh = 1 - ph;
+  const pxH = Math.round(ph * W);
+  const pxnH = W - pxH;
+
+  const hH = Math.round(likelihood * H);
+  const hnH = Math.round(falselike * H);
+
+  // Background — null space
+  ctx.fillStyle = '#0d0d10';
+  ctx.fillRect(0, 0, W, H);
+
+  // False positive region (right side, falselike height)
+  ctx.fillStyle = 'rgba(62, 95, 115, 0.35)';
+  ctx.fillRect(pxH, H - hnH, pxnH, hnH);
+
+  // False positive border
+  ctx.strokeStyle = 'rgba(126, 184, 201, 0.25)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(pxH + 0.5, H - hnH + 0.5, pxnH - 1, hnH - 1);
+
+  // Unlit prior region (left side, area above likelihood)
+  ctx.fillStyle = 'rgba(30, 30, 45, 0.6)';
+  ctx.fillRect(0, 0, pxH, H - hH);
+
+  // Posterior (left side, likelihood height) — the golden region
+  const grad = ctx.createLinearGradient(0, H - hH, pxH, H);
+  grad.addColorStop(0, 'rgba(200, 169, 110, 0.9)');
+  grad.addColorStop(1, 'rgba(200, 140, 80, 0.75)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, H - hH, pxH, hH);
+
+  // Posterior glow
+  ctx.shadowColor = 'rgba(200, 169, 110, 0.4)';
+  ctx.shadowBlur = 20;
+  ctx.fillRect(0, H - hH, pxH, hH);
+  ctx.shadowBlur = 0;
+
+  // Grid lines — subtle
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 10; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * W / 10, 0);
+    ctx.lineTo(i * W / 10, H);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i * H / 10);
+    ctx.lineTo(W, i * H / 10);
+    ctx.stroke();
+  }
+
+  // Prior boundary line
+  ctx.strokeStyle = 'rgba(200, 169, 110, 0.6)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(pxH, 0);
+  ctx.lineTo(pxH, H);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Likelihood line
+  ctx.strokeStyle = 'rgba(126, 184, 201, 0.5)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3, 5]);
+  ctx.beginPath();
+  ctx.moveTo(0, H - hH);
+  ctx.lineTo(pxH, H - hH);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // False signal line
+  ctx.strokeStyle = 'rgba(126, 184, 201, 0.3)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 6]);
+  ctx.beginPath();
+  ctx.moveTo(pxH, H - hnH);
+  ctx.lineTo(W, H - hnH);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Labels
+  ctx.font = '400 11px "IBM Plex Mono"';
+  ctx.letterSpacing = '0.1em';
+
+  // Prior label
+  ctx.fillStyle = 'rgba(200, 169, 110, 0.8)';
+  if (pxH > 60) {
+    ctx.fillText('P(H) = ' + ph.toFixed(2), 8, 18);
+  }
+
+  // Likelihood label
+  ctx.fillStyle = 'rgba(126, 184, 201, 0.7)';
+  if (hH > 20) {
+    ctx.fillText('P(E|H)', 4, H - hH - 6);
+  }
+
+  // Posterior label inside golden area
+  const posterior = getPosterior(prior, likelihood, falselike);
+  if (pxH > 80 && hH > 40) {
+    ctx.font = '300 13px "Cormorant Garamond"';
+    ctx.fillStyle = 'rgba(255, 240, 210, 0.9)';
+    ctx.fillText('posterior', 8, H - 10);
+    ctx.font = '400 20px "IBM Plex Mono"';
+    ctx.fillText((posterior * 100).toFixed(1) + '%', 8, H - 26);
+  }
+
+  // Total P(E) area indication
+  const pe = ph * likelihood + (1 - ph) * falselike;
+  ctx.font = '300 11px "IBM Plex Mono"';
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx.fillText('P(E) = ' + pe.toFixed(3), W - 108, H - 8);
+
+  // Outer border
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+}
+
+function update() {
+  const prior = parseFloat(document.getElementById('prior').value);
+  const likelihood = parseFloat(document.getElementById('likelihood').value);
+  const falselike = parseFloat(document.getElementById('falselike').value);
+
+  document.getElementById('prior-val').textContent = prior.toFixed(2);
+  document.getElementById('likelihood-val').textContent = likelihood.toFixed(2);
+  document.getElementById('false-val').textContent = falselike.toFixed(2);
+
+  const posterior = getPosterior(prior, likelihood, falselike);
+  document.getElementById('posterior-val').textContent = (posterior * 100).toFixed(1) + '%';
+
+  const interp = posterior > 0.75 ? 'Belief is being strongly confirmed — or the prior is doing most of the work.' :
+                 posterior > 0.5 ? 'Moderate update. The evidence moves the needle, but the prior still dominates.' :
+                 posterior > 0.25 ? 'Evidence is failing to overcome the structure of prior belief.' :
+                 'The evidence actively disconfirms — but will the brain register this cost?';
+  document.getElementById('interp-text').textContent = interp;
+  document.getElementById('metabolic-text').textContent = getMetabolicText(prior, likelihood, falselike, posterior);
+
+  draw(prior, likelihood, falselike);
+}
+
+document.getElementById('prior').addEventListener('input', update);
+document.getElementById('likelihood').addEventListener('input', update);
+document.getElementById('falselike').addEventListener('input', update);
+
+update();
+</script>
+
+</body>
+</html>
